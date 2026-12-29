@@ -2,6 +2,10 @@ const $ = s => document.querySelector(s);
 let products = [], cart = new Map(), requestId = crypto.randomUUID(), sending = false;
 const money = n => `${Number.isInteger(n) ? n : n.toFixed(2).replace('.', ',')} MDL`;
 
+const connectionLost = () => {
+    throw Error('Не удалось получить ответ сервера. Нажмите «Оформить тестовый заказ» ещё раз: если заказ уже создан, второй не появится.');
+};
+
 function rows() {
     return [...cart].map(([product_id, quantity]) => ({product_id, quantity}));
 }
@@ -16,8 +20,8 @@ function totals() {
 }
 
 async function loadMenu() {
-    const res = await fetch('/api/products');
-    if (!res.ok) throw Error('Меню не загрузилось');
+    const res = await fetch('/api/products').catch(() => null);
+    if (!res?.ok) throw Error('Меню не загрузилось');
     products = (await res.json()).products;
     render();
 }
@@ -61,8 +65,8 @@ $('#submit').addEventListener('click', async () => {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({mode: $('#mode').value, items: rows(), request_id: requestId, expected_total: totals().total})
-        });
-        const data = await res.json();
+        }).catch(connectionLost);
+        const data = await res.json().catch(connectionLost);
         if (res.status === 409) {
             requestId = crypto.randomUUID();
             await loadMenu();
