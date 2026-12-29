@@ -3,16 +3,13 @@ let products = [], cart = new Map(), requestId = crypto.randomUUID();
 const money = n => `${n} MDL`;
 
 function rows() {
-    return [...cart].map(([id, quantity]) => {
-        const p = products.find(x => x.id === id);
-        return {product_id: id, quantity, unit_price: p.price};
-    });
+    return [...cart].map(([product_id, quantity]) => ({product_id, quantity}));
 }
 
 function render() {
     $('#products').innerHTML = products.map(p => `<article><h3>${p.name}</h3><p>${money(p.price)}</p><button data-add="${p.id}" ${p.available ? '' : 'disabled'}>${p.available ? 'Добавить' : 'Нет в наличии'}</button></article>`).join('');
     $('#cart').innerHTML = rows().map(x => `<div class="line"><span>${products.find(p => p.id === x.product_id).name} × ${x.quantity}</span><button data-minus="${x.product_id}" aria-label="Уменьшить количество">−</button></div>`).join('') || '<p>Корзина пуста</p>';
-    const subtotal = rows().reduce((n, x) => n + x.unit_price * x.quantity, 0), mode = $('#mode').value;
+    const subtotal = rows().reduce((n, x) => n + products.find(p => p.id === x.product_id).price * x.quantity, 0), mode = $('#mode').value;
     const fee = mode === 'delivery' && subtotal < 1000 ? 50 : 0;
     $('#totals').textContent = `Товары: ${money(subtotal)} · Доставка: ${money(fee)} · Итого: ${money(subtotal + (subtotal ? fee : 0))}`;
     $('#hint').textContent = mode === 'delivery' && subtotal > 0 && subtotal < 300 ? 'Минимальный заказ доставки 300 MDL' : '';

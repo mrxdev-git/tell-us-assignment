@@ -66,8 +66,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(400,{'error':'Некорректное количество'})
                     p=db.execute('SELECT * FROM products WHERE id=?',(pid,)).fetchone()
                     if p is None: return self.reply(400,{'error':'Товар не найден'})
-                    unit_price=int(item.get('unit_price',p['price']))
-                    lines.append((pid,quantity,unit_price))
+                    lines.append((pid,quantity,p['price']))
                 subtotal=sum(q*p for _,q,p in lines)
                 fee=50 if mode=='delivery' and subtotal<1000 else 0
                 total=subtotal+fee
