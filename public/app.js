@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-let products = [], cart = new Map(), requestId = crypto.randomUUID();
+let products = [], cart = new Map(), requestId = crypto.randomUUID(), sending = false;
 const money = n => `${n} MDL`;
 
 function rows() {
@@ -20,12 +20,13 @@ async function loadMenu() {
 }
 
 function render() {
-    $('#products').innerHTML = products.map(p => `<article><h3>${p.name}</h3><p>${money(p.price)}</p><button data-add="${p.id}" ${p.available ? '' : 'disabled'}>${p.available ? 'Добавить' : 'Нет в наличии'}</button></article>`).join('');
-    $('#cart').innerHTML = rows().map(x => `<div class="line"><span>${products.find(p => p.id === x.product_id).name} × ${x.quantity}</span><button data-minus="${x.product_id}" aria-label="Уменьшить количество">−</button></div>`).join('') || '<p>Корзина пуста</p>';
+    $('#products').innerHTML = products.map(p => `<article><h3>${p.name}</h3><p>${money(p.price)}</p><button data-add="${p.id}" ${p.available && !sending ? '' : 'disabled'}>${p.available ? 'Добавить' : 'Нет в наличии'}</button></article>`).join('');
+    $('#cart').innerHTML = rows().map(x => `<div class="line"><span>${products.find(p => p.id === x.product_id).name} × ${x.quantity}</span><button data-minus="${x.product_id}" ${sending ? 'disabled' : ''} aria-label="Уменьшить количество">−</button></div>`).join('') || '<p>Корзина пуста</p>';
     const {subtotal, fee, total} = totals(), mode = $('#mode').value;
     $('#totals').textContent = `Товары: ${money(subtotal)} · Доставка: ${money(fee)} · Итого: ${money(total)}`;
     $('#hint').textContent = mode === 'delivery' && subtotal > 0 && subtotal < 300 ? 'Минимальный заказ доставки 300 MDL' : '';
-    $('#submit').disabled = !subtotal || (mode === 'delivery' && subtotal < 300);
+    $('#mode').disabled = sending;
+    $('#submit').disabled = sending || !subtotal || (mode === 'delivery' && subtotal < 300);
 }
 
 function change(id, delta) {
@@ -47,6 +48,9 @@ $('#mode').addEventListener('change', () => {
 });
 
 $('#submit').addEventListener('click', async () => {
+    if (sending) return;
+    sending = true;
+    render();
     $('#result').textContent = 'Отправка...';
     try {
         const res = await fetch('/api/orders', {
@@ -60,9 +64,14 @@ $('#submit').addEventListener('click', async () => {
             await loadMenu();
         }
         if (!res.ok) throw Error(data.error || 'Ошибка оформления');
+        cart.clear();
+        requestId = crypto.randomUUID();
         $('#result').textContent = `Заказ ${data.id} принят, сумма ${money(data.total)}`;
     } catch (e) {
         $('#result').textContent = e.message;
+    } finally {
+        sending = false;
+        render();
     }
 });
 loadMenu().catch(() => {

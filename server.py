@@ -22,11 +22,19 @@ def init_db():
           total INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS order_lines(order_id TEXT NOT NULL, product_id TEXT NOT NULL,
           quantity INTEGER NOT NULL, unit_price INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS order_requests(request_id TEXT PRIMARY KEY,
+          order_id TEXT NOT NULL, payload TEXT NOT NULL);
         ''')
         db.executemany('INSERT OR IGNORE INTO products VALUES(?,?,?,?)', [
             ('mix','Nishiki Mix',349,1), ('burger','Sushi Burger Sake',149,1),
             ('classic','Nishiki Classic',279,0), ('box','Demo Party Box',500,1),
         ])
+
+def request_payload(mode: str, items: list[dict]) -> str:
+    quantities: dict[str, int] = {}
+    for item in items:
+        quantities[item['product_id']] = quantities.get(item['product_id'], 0) + item['quantity']
+    return json.dumps([mode, sorted(quantities.items())])
 
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, data):
@@ -58,12 +66,19 @@ class Handler(BaseHTTPRequestHandler):
             mode=data['mode']; request_id=data['request_id']; items=data['items']
             if mode not in ('delivery','pickup') or not isinstance(request_id,str) or not request_id or not isinstance(items,list) or not items:
                 return self.reply(400,{'error':'Проверьте заказ'})
+            if any(type(item['quantity']) is not int or not 1 <= item['quantity'] <= 30 for item in items):
+                return self.reply(400,{'error':'Некорректное количество'})
+            payload=request_payload(mode,items)
             lines=[]
             with connect() as db:
+                db.execute('BEGIN IMMEDIATE')
+                saved=db.execute('SELECT r.payload, o.id, o.subtotal, o.fee, o.total FROM order_requests r JOIN orders o ON o.id=r.order_id WHERE r.request_id=?',(request_id,)).fetchone()
+                if saved is not None:
+                    if saved['payload'] != payload:
+                        return self.reply(422,{'error':'Этот запрос уже использован для другого заказа. Обновите страницу и соберите корзину заново.'})
+                    return self.reply(200,{key:saved[key] for key in ('id','subtotal','fee','total')})
                 for item in items:
                     pid=item['product_id']; quantity=item['quantity']
-                    if type(quantity) is not int or not 1 <= quantity <= 30:
-                        return self.reply(400,{'error':'Некорректное количество'})
                     p=db.execute('SELECT * FROM products WHERE id=?',(pid,)).fetchone()
                     if p is None: return self.reply(400,{'error':'Товар не найден'})
                     lines.append((pid,quantity,p['price']))
@@ -77,6 +92,7 @@ class Handler(BaseHTTPRequestHandler):
                 order_id=uuid.uuid4().hex[:12]
                 db.execute('INSERT INTO orders(id,request_id,mode,subtotal,fee,total) VALUES(?,?,?,?,?,?)',(order_id,request_id,mode,subtotal,fee,total))
                 db.executemany('INSERT INTO order_lines VALUES(?,?,?,?)',[(order_id,*line) for line in lines])
+                db.execute('INSERT INTO order_requests VALUES(?,?,?)',(request_id,order_id,payload))
             return self.reply(201,{'id':order_id,'subtotal':subtotal,'fee':fee,'total':total})
         except (ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError):
             return self.reply(400,{'error':'Некорректный запрос'})
@@ -86,4 +102,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=='__main__':
     init_db(); port=int(os.environ.get('PORT','8000'))
     print(f'Учебный стенд: http://127.0.0.1:{port}',flush=True)
+    ThreadingHTTPServer.request_queue_size=128
     ThreadingHTTPServer(('127.0.0.1',port),Handler).serve_forever()
