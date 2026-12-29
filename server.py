@@ -68,6 +68,8 @@ class Handler(BaseHTTPRequestHandler):
                     if p is None: return self.reply(400,{'error':'Товар не найден'})
                     lines.append((pid,quantity,p['price']))
                 subtotal=sum(q*p for _,q,p in lines)
+                if mode=='delivery' and subtotal < 300:
+                    return self.reply(400, {'error':'Минимальный заказ доставки 300 MDL'})
                 fee=50 if mode=='delivery' and subtotal<1000 else 0
                 total=subtotal+fee
                 if 'expected_total' in data and data['expected_total'] != total:
