@@ -69,7 +69,7 @@ class Handler(BaseHTTPRequestHandler):
                     unit_price=int(item.get('unit_price',p['price']))
                     lines.append((pid,quantity,unit_price))
                 subtotal=sum(q*p for _,q,p in lines)
-                fee=50 if mode=='delivery' and subtotal<=1000 else 0
+                fee=50 if mode=='delivery' and subtotal<1000 else 0
                 total=subtotal+fee
                 order_id=uuid.uuid4().hex[:12]
                 db.execute('INSERT INTO orders(id,request_id,mode,subtotal,fee,total) VALUES(?,?,?,?,?,?)',(order_id,request_id,mode,subtotal,fee,total))
