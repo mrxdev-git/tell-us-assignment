@@ -97,7 +97,7 @@ class Handler(BaseHTTPRequestHandler):
                 if mode=='delivery' and amounts['subtotal'] < 300:
                     return self.reply(400, {'error':'Минимальный заказ доставки 300 MDL'})
                 if 'expected_total' in data and data['expected_total'] != amounts['total']:
-                    return self.reply(409,{'error':'Заказ не был оформлен так как стоимость товаров изменилась. Проверье итоговую сумму и оформите заказ еще раз.','total':amounts['total']})
+                    return self.reply(409,{'error':'Заказ не был оформлен, так как стоимость товаров изменилась. Проверьте итоговую сумму и оформите заказ ещё раз.','total':amounts['total']})
                 order_id=uuid.uuid4().hex[:12]
                 db.execute('INSERT INTO orders(id,request_id,mode,subtotal,discount,fee,total) VALUES(?,?,?,?,?,?,?)',(order_id,request_id,mode,*amounts.values()))
                 db.executemany('INSERT INTO order_lines VALUES(?,?,?,?)',[(order_id,*line) for line in lines])
