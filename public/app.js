@@ -14,8 +14,8 @@ function totals() {
     const mode = $('#mode').value;
     const subtotal = rows().reduce((n, x) => n + Math.round(products.find(p => p.id === x.product_id).price * 100) * x.quantity, 0);
     const discount = mode === 'pickup' ? Math.round(subtotal / 10) : 0;
-    const fee = mode === 'delivery' && subtotal < 100000 ? 5000 : 0;
-    const total = subtotal - discount + (subtotal ? fee : 0);
+    const fee = mode === 'delivery' && subtotal > 0 && subtotal < 100000 ? 5000 : 0;
+    const total = subtotal - discount + fee;
     return {subtotal: subtotal / 100, discount: discount / 100, fee: fee / 100, total: total / 100};
 }
 
