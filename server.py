@@ -70,6 +70,8 @@ class Handler(BaseHTTPRequestHandler):
                 subtotal=sum(q*p for _,q,p in lines)
                 fee=50 if mode=='delivery' and subtotal<1000 else 0
                 total=subtotal+fee
+                if 'expected_total' in data and data['expected_total'] != total:
+                    return self.reply(409,{'error':'Заказ не был оформлен так как стоимость товаров изменилась. Проверье итоговую сумму и оформите заказ еще раз.','total':total})
                 order_id=uuid.uuid4().hex[:12]
                 db.execute('INSERT INTO orders(id,request_id,mode,subtotal,fee,total) VALUES(?,?,?,?,?,?)',(order_id,request_id,mode,subtotal,fee,total))
                 db.executemany('INSERT INTO order_lines VALUES(?,?,?,?)',[(order_id,*line) for line in lines])
