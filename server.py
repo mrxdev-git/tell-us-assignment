@@ -25,10 +25,19 @@ def init_db():
         CREATE TABLE IF NOT EXISTS order_requests(request_id TEXT PRIMARY KEY,
           order_id TEXT NOT NULL, payload TEXT NOT NULL);
         ''')
+        if 'discount' not in [column['name'] for column in db.execute('PRAGMA table_info(orders)')]:
+            db.execute('ALTER TABLE orders ADD COLUMN discount INTEGER NOT NULL DEFAULT 0')
         db.executemany('INSERT OR IGNORE INTO products VALUES(?,?,?,?)', [
             ('mix','Nishiki Mix',349,1), ('burger','Sushi Burger Sake',149,1),
             ('classic','Nishiki Classic',279,0), ('box','Demo Party Box',500,1),
         ])
+
+def calculate(mode: str, lines: list[tuple]) -> dict[str, float]:
+    subtotal = sum(quantity * round(price * 100) for _, quantity, price in lines)
+    discount = (subtotal + 5) // 10 if mode == 'pickup' else 0
+    fee = 5000 if mode == 'delivery' and subtotal < 100000 else 0
+    bani = {'subtotal': subtotal, 'discount': discount, 'fee': fee, 'total': subtotal - discount + fee}
+    return {name: amount / 100 for name, amount in bani.items()}
 
 def request_payload(mode: str, items: list[dict]) -> str:
     quantities: dict[str, int] = {}
@@ -72,28 +81,26 @@ class Handler(BaseHTTPRequestHandler):
             lines=[]
             with connect() as db:
                 db.execute('BEGIN IMMEDIATE')
-                saved=db.execute('SELECT r.payload, o.id, o.subtotal, o.fee, o.total FROM order_requests r JOIN orders o ON o.id=r.order_id WHERE r.request_id=?',(request_id,)).fetchone()
+                saved=db.execute('SELECT r.payload, o.id, o.subtotal, o.discount, o.fee, o.total FROM order_requests r JOIN orders o ON o.id=r.order_id WHERE r.request_id=?',(request_id,)).fetchone()
                 if saved is not None:
                     if saved['payload'] != payload:
                         return self.reply(422,{'error':'Этот запрос уже использован для другого заказа. Обновите страницу и соберите корзину заново.'})
-                    return self.reply(200,{key:saved[key] for key in ('id','subtotal','fee','total')})
+                    return self.reply(200,{key:saved[key] for key in ('id','subtotal','discount','fee','total')})
                 for item in items:
                     pid=item['product_id']; quantity=item['quantity']
                     p=db.execute('SELECT * FROM products WHERE id=?',(pid,)).fetchone()
                     if p is None: return self.reply(400,{'error':'Товар не найден'})
                     lines.append((pid,quantity,p['price']))
-                subtotal=sum(q*p for _,q,p in lines)
-                if mode=='delivery' and subtotal < 300:
+                amounts=calculate(mode,lines)
+                if mode=='delivery' and amounts['subtotal'] < 300:
                     return self.reply(400, {'error':'Минимальный заказ доставки 300 MDL'})
-                fee=50 if mode=='delivery' and subtotal<1000 else 0
-                total=subtotal+fee
-                if 'expected_total' in data and data['expected_total'] != total:
-                    return self.reply(409,{'error':'Заказ не был оформлен так как стоимость товаров изменилась. Проверье итоговую сумму и оформите заказ еще раз.','total':total})
+                if 'expected_total' in data and data['expected_total'] != amounts['total']:
+                    return self.reply(409,{'error':'Заказ не был оформлен так как стоимость товаров изменилась. Проверье итоговую сумму и оформите заказ еще раз.','total':amounts['total']})
                 order_id=uuid.uuid4().hex[:12]
-                db.execute('INSERT INTO orders(id,request_id,mode,subtotal,fee,total) VALUES(?,?,?,?,?,?)',(order_id,request_id,mode,subtotal,fee,total))
+                db.execute('INSERT INTO orders(id,request_id,mode,subtotal,discount,fee,total) VALUES(?,?,?,?,?,?,?)',(order_id,request_id,mode,*amounts.values()))
                 db.executemany('INSERT INTO order_lines VALUES(?,?,?,?)',[(order_id,*line) for line in lines])
                 db.execute('INSERT INTO order_requests VALUES(?,?,?)',(request_id,order_id,payload))
-            return self.reply(201,{'id':order_id,'subtotal':subtotal,'fee':fee,'total':total})
+            return self.reply(201,{'id':order_id,**amounts})
         except (ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError):
             return self.reply(400,{'error':'Некорректный запрос'})
         except sqlite3.Error:

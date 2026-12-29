@@ -1,15 +1,18 @@
 const $ = s => document.querySelector(s);
 let products = [], cart = new Map(), requestId = crypto.randomUUID(), sending = false;
-const money = n => `${n} MDL`;
+const money = n => `${Number.isInteger(n) ? n : n.toFixed(2).replace('.', ',')} MDL`;
 
 function rows() {
     return [...cart].map(([product_id, quantity]) => ({product_id, quantity}));
 }
 
 function totals() {
-    const subtotal = rows().reduce((n, x) => n + products.find(p => p.id === x.product_id).price * x.quantity, 0);
-    const fee = $('#mode').value === 'delivery' && subtotal < 1000 ? 50 : 0;
-    return {subtotal, fee, total: subtotal + (subtotal ? fee : 0)};
+    const mode = $('#mode').value;
+    const subtotal = rows().reduce((n, x) => n + Math.round(products.find(p => p.id === x.product_id).price * 100) * x.quantity, 0);
+    const discount = mode === 'pickup' ? Math.round(subtotal / 10) : 0;
+    const fee = mode === 'delivery' && subtotal < 100000 ? 5000 : 0;
+    const total = subtotal - discount + (subtotal ? fee : 0);
+    return {subtotal: subtotal / 100, discount: discount / 100, fee: fee / 100, total: total / 100};
 }
 
 async function loadMenu() {
@@ -22,8 +25,9 @@ async function loadMenu() {
 function render() {
     $('#products').innerHTML = products.map(p => `<article><h3>${p.name}</h3><p>${money(p.price)}</p><button data-add="${p.id}" ${p.available && !sending ? '' : 'disabled'}>${p.available ? 'Добавить' : 'Нет в наличии'}</button></article>`).join('');
     $('#cart').innerHTML = rows().map(x => `<div class="line"><span>${products.find(p => p.id === x.product_id).name} × ${x.quantity}</span><button data-minus="${x.product_id}" ${sending ? 'disabled' : ''} aria-label="Уменьшить количество">−</button></div>`).join('') || '<p>Корзина пуста</p>';
-    const {subtotal, fee, total} = totals(), mode = $('#mode').value;
-    $('#totals').textContent = `Товары: ${money(subtotal)} · Доставка: ${money(fee)} · Итого: ${money(total)}`;
+    const {subtotal, discount, fee, total} = totals(), mode = $('#mode').value;
+    const discountText = discount ? ` · Скидка 10%: −${money(discount)}` : '';
+    $('#totals').textContent = `Товары: ${money(subtotal)}${discountText} · Доставка: ${money(fee)} · Итого: ${money(total)}`;
     $('#hint').textContent = mode === 'delivery' && subtotal > 0 && subtotal < 300 ? 'Минимальный заказ доставки 300 MDL' : '';
     $('#mode').disabled = sending;
     $('#submit').disabled = sending || !subtotal || (mode === 'delivery' && subtotal < 300);
