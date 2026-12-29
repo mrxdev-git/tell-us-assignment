@@ -90,6 +90,8 @@ class Handler(BaseHTTPRequestHandler):
                     pid=item['product_id']; quantity=item['quantity']
                     p=db.execute('SELECT * FROM products WHERE id=?',(pid,)).fetchone()
                     if p is None: return self.reply(400,{'error':'Товар не найден'})
+                    if not p['available']:
+                        return self.reply(409,{'error':f"«{p['name']}» нет в наличии. Уберите товар из корзины, чтобы оформить заказ."})
                     lines.append((pid,quantity,p['price']))
                 amounts=calculate(mode,lines)
                 if mode=='delivery' and amounts['subtotal'] < 300:
